@@ -76,27 +76,24 @@ export function TopToolbar({
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-obsidian-700 bg-obsidian-900 px-3">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-obsidian-700 bg-obsidian-900 px-3">
       {/* Kiri: Brand + Timeframe + Sumber Data */}
-      <div className="flex items-center gap-2.5 overflow-x-auto">
-        <div className="flex items-center gap-2 pr-2.5 border-r border-obsidian-700 shrink-0">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md border border-emerald-500/30 bg-obsidian-950 p-0.5 shadow-sm">
-            <img
-              src="/sembada-fx-icon.png"
-              alt="Sembada FX Mountain Trading Emblem"
-              className="h-7 w-7 object-contain"
-            />
-          </div>
-          <div className="leading-tight">
+      <div className="flex items-center gap-3 overflow-x-auto">
+        <div className="flex items-center gap-2.5 pr-3 border-r border-obsidian-700 shrink-0">
+          <img
+            src="/sembada-fx-emblem.png"
+            alt="Sembada FX Mountain Trading Emblem"
+            className="h-11 w-auto object-contain drop-shadow-[0_0_8px_rgba(16,185,129,0.28)]"
+          />
+          <div className="hidden sm:block leading-tight">
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-extrabold tracking-wider text-slate-100">
-                SEMBADA <span className="text-gold-400">FX</span>
-              </span>
-              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-bold tracking-wider text-emerald-400 border border-emerald-500/30">
+              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-emerald-400 border border-emerald-500/30">
                 XAUUSD SMC
               </span>
             </div>
-            <div className="text-[10px] text-slate-400">Institutional Pure Strategy Chart</div>
+            <div className="mt-0.5 text-[10px] font-medium text-slate-400">
+              Institutional Chart
+            </div>
           </div>
         </div>
 

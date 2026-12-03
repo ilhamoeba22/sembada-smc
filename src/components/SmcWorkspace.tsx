@@ -808,12 +808,12 @@ export function SmcWorkspace() {
       </div>
 
       {/* Persistent Sembada FX Copyright & Status Footer */}
-      <footer className="flex h-6 shrink-0 items-center justify-between border-t border-obsidian-700 bg-obsidian-950 px-3 text-[10.5px] text-slate-400">
+      <footer className="flex h-7 shrink-0 items-center justify-between border-t border-obsidian-700 bg-obsidian-950 px-3 text-[10.5px] text-slate-400">
         <div className="flex items-center gap-2">
           <img
-            src="/sembada-fx-icon.png"
+            src="/sembada-fx-emblem.png"
             alt="Sembada FX"
-            className="h-3.5 w-3.5 object-contain"
+            className="h-5 w-auto object-contain"
           />
           <span className="font-semibold text-slate-300">
             © {new Date().getFullYear()} Sembada FX

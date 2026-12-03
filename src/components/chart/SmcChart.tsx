@@ -396,7 +396,7 @@ export const SmcChart = React.forwardRef<SmcChartHandle, SmcChartProps>(
             src="/sembada-fx-emblem.png"
             alt=""
             aria-hidden="true"
-            className="w-72 max-w-[42%] object-contain opacity-[0.055] grayscale-[10%]"
+            className="w-96 max-w-[46%] object-contain opacity-[0.065]"
           />
         </div>
 

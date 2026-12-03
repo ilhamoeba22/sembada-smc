@@ -103,7 +103,7 @@ export function LayerPopover({ layers, onChange, onClose }: LayerPopoverProps) {
   };
 
   return (
-    <div className="absolute right-3 top-14 z-30 w-80 rounded-lg border border-obsidian-700 bg-obsidian-900/95 p-3 shadow-2xl backdrop-blur">
+    <div className="absolute right-3 top-16 z-30 w-80 rounded-lg border border-obsidian-700 bg-obsidian-900/95 p-3 shadow-2xl backdrop-blur">
       <div className="mb-2.5 flex items-center justify-between border-b border-obsidian-700 pb-2">
         <span className="text-xs font-bold tracking-wide text-slate-100">
           Visibilitas Lapisan SMC
