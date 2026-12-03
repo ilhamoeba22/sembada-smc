@@ -1,0 +1,105 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    background-color: #080b10;
+    color: #e2e8f0;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* =====================================================================
+   TEMA CYBERPUNK NEON (#00B2FF CYAN & #FF00CB PINK — PALET DASHBOARD LAMA)
+   ===================================================================== */
+[data-theme="cyberpunk"] {
+  --cp-cyan: #00b2ff;
+  --cp-pink: #ff00cb;
+  --cp-bg: #060810;
+  --cp-panel: #0d1221;
+  --cp-panel2: #131a2f;
+  --cp-line: #1e2a4a;
+  background-color: #060810;
+  background-image:
+    linear-gradient(rgba(0, 178, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 178, 255, 0.03) 1px, transparent 1px),
+    radial-gradient(circle at 50% 0%, rgba(255, 0, 203, 0.09) 0%, transparent 55%);
+  background-size: 28px 28px, 28px 28px, 100% 100%;
+}
+
+[data-theme="cyberpunk"] .bg-obsidian-950 {
+  background-color: #070a14 !important;
+}
+[data-theme="cyberpunk"] .bg-obsidian-900 {
+  background-color: #0d1221 !important;
+}
+[data-theme="cyberpunk"] .bg-obsidian-850 {
+  background-color: #12192d !important;
+}
+[data-theme="cyberpunk"] .bg-obsidian-800 {
+  background-color: #18213a !important;
+}
+[data-theme="cyberpunk"] .border-obsidian-700 {
+  border-color: rgba(0, 178, 255, 0.24) !important;
+}
+[data-theme="cyberpunk"] .text-emerald-400,
+[data-theme="cyberpunk"] .text-emerald-300 {
+  color: #00b2ff !important;
+  text-shadow: 0 0 8px rgba(0, 178, 255, 0.35);
+}
+[data-theme="cyberpunk"] .text-rose-400,
+[data-theme="cyberpunk"] .text-rose-300 {
+  color: #ff00cb !important;
+  text-shadow: 0 0 8px rgba(255, 0, 203, 0.35);
+}
+[data-theme="cyberpunk"] .bg-emerald-500\/15,
+[data-theme="cyberpunk"] .bg-emerald-500\/20 {
+  background-color: rgba(0, 178, 255, 0.16) !important;
+}
+[data-theme="cyberpunk"] .border-emerald-500\/30,
+[data-theme="cyberpunk"] .border-emerald-500\/40,
+[data-theme="cyberpunk"] .border-emerald-500\/50,
+[data-theme="cyberpunk"] .border-emerald-500 {
+  border-color: rgba(0, 178, 255, 0.5) !important;
+}
+[data-theme="cyberpunk"] .bg-rose-500\/10,
+[data-theme="cyberpunk"] .bg-rose-500\/15,
+[data-theme="cyberpunk"] .bg-rose-500\/20 {
+  background-color: rgba(255, 0, 203, 0.16) !important;
+}
+[data-theme="cyberpunk"] .border-rose-500\/30,
+[data-theme="cyberpunk"] .border-rose-500\/40 {
+  border-color: rgba(255, 0, 203, 0.5) !important;
+}
+[data-theme="cyberpunk"] .bg-gold-500 {
+  background: linear-gradient(135deg, #00b2ff, #ff00cb) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 12px rgba(0, 178, 255, 0.4);
+}
+[data-theme="cyberpunk"] .text-gold-400 {
+  color: #38d9ff !important;
+  text-shadow: 0 0 10px rgba(0, 178, 255, 0.45);
+}
+
+/* Custom Institutional Dark Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0d1117;
+}
+::-webkit-scrollbar-thumb {
+  background: #262d40;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #384360;
+}
+[data-theme="cyberpunk"] ::-webkit-scrollbar-thumb {
+  background: rgba(0, 178, 255, 0.35);
+}
