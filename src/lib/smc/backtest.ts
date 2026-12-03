@@ -13,9 +13,11 @@ interface OpenSimTicket {
   id: string;
   setupId: string;
   model: SetupPlan["model"];
+  executionMode: SetupPlan["executionMode"];
   grade: SetupPlan["grade"];
   direction: SetupPlan["direction"];
   ticketName: "T1" | "T2";
+  weight: number;
   signalIdx: number;
   signalTime: number;
   entryPrice: number;
@@ -43,9 +45,9 @@ function upperBoundTime(arr: Candle[], targetTime: number): number {
 }
 
 /**
- * Strategy Tester Kausal (Zero Look-Ahead):
- * Menjalankan evaluasi Full SMC (Model A + Model B) candle demi candle pada dataset aktif,
- * mengelola siklus T1 (TP1) + T2 (BE+ -> TP2) + Time Stop, dan menghitung metrik lengkap.
+ * Strategy Tester Kausal (Zero Look-Ahead) dengan Weighted Risk Accounting presisi:
+ * - 1 Setup risiko total = 1.00R (jika dibagi 2 tiket staggered T1 50% + T2 50%, tiap tiket berbobot 0.50R).
+ * - T1 menutup penuh di TP1 (profit = rawR * weight); T2 geser SL ke BE+ dan mengejar TP2.
  */
 export function runStrategyBacktest(opts: {
   candles: Candle[];
@@ -81,11 +83,13 @@ export function runStrategyBacktest(opts: {
   const approvedSetups: SetupPlan[] = [];
   const reasonCounts = new Map<string, number>();
 
-  // Cegah duplikasi setup pada level MSS yang sama dalam jendela freshBars
   const recentSetupFingerprints = new Map<string, number>();
+  const usedZoneIds = new Set<string>();
+  let lastSignalBar = -100;
   let barsEvaluated = 0;
   let modelACount = 0;
   let modelBCount = 0;
+  let modelCCount = 0;
 
   for (let i = startIdx; i < n; i++) {
     barsEvaluated++;
@@ -94,19 +98,72 @@ export function runStrategyBacktest(opts: {
     // 1. Kelola semua tiket pending & open pada candle i terlebih dahulu
     for (const t of tickets) {
       if (t.status === "PENDING") {
-        if (i - t.signalIdx >= cfg.management.pendingExpiryBars) {
-          t.status = "CLOSED";
-          continue;
-        }
-        const filled =
-          (t.direction === "BUY" && bar.low <= t.entryPrice) ||
-          (t.direction === "SELL" && bar.high >= t.entryPrice);
-        if (filled) {
+        if (t.executionMode === "MARKET_NEXT_BAR") {
+          t.entryPrice = Number(
+            (t.direction === "BUY" ? bar.open + spread : bar.open - spread).toFixed(2)
+          );
+          const rawR =
+            t.direction === "BUY" ? t.entryPrice - t.initialSl : t.initialSl - t.entryPrice;
+          const badGap =
+            rawR <= spread * 0.5 ||
+            (t.direction === "BUY" && t.entryPrice >= t.tp1) ||
+            (t.direction === "SELL" && t.entryPrice <= t.tp1);
+          if (badGap) {
+            t.status = "CLOSED";
+            continue;
+          }
           t.status = "OPEN";
           t.openBarIdx = i;
           t.openTime = bar.time;
+          // Lanjut ke blok OPEN agar SL/TP pada bar open dievaluasi secara kausal & konservatif
+        } else {
+          if (i - t.signalIdx >= cfg.management.pendingExpiryBars) {
+            t.status = "CLOSED";
+            continue;
+          }
+          const filled =
+            (t.direction === "BUY" && bar.low <= t.entryPrice) ||
+            (t.direction === "SELL" && bar.high >= t.entryPrice);
+          if (!filled) continue;
+
+          t.status = "OPEN";
+          t.openBarIdx = i;
+          t.openTime = bar.time;
+
+          // Konservatif: pada bar fill limit, cek SL langsung namun tidak mengklaim TP di bar yang sama
+          const hitSlSameBar =
+            (t.direction === "BUY" && bar.low <= t.sl) ||
+            (t.direction === "SELL" && bar.high >= t.sl);
+          if (hitSlSameBar) {
+            t.status = "CLOSED";
+            closedTrades.push({
+              id: t.id,
+              setupId: t.setupId,
+              model: t.model,
+              grade: t.grade,
+              direction: t.direction,
+              ticketName: t.ticketName,
+              weight: t.weight,
+              signalIdx: t.signalIdx,
+              signalTime: t.signalTime,
+              openTime: t.openTime,
+              closeTime: bar.time,
+              entryPrice: t.entryPrice,
+              sl: t.initialSl,
+              tp1: t.tp1,
+              tp2: t.tp2,
+              closePrice: t.sl,
+              closeReason: "SL",
+              pnlR: Number((-1 * t.weight).toFixed(2)),
+              sessionLabel: t.sessionLabel,
+              confluenceSource: t.confluenceSource,
+            });
+          }
+          continue;
         }
-      } else if (t.status === "OPEN") {
+      }
+
+      if (t.status === "OPEN") {
         const R = Math.max(1e-4, Math.abs(t.entryPrice - t.initialSl));
 
         // Cek Stop Loss (termasuk BE+)
@@ -116,6 +173,7 @@ export function runStrategyBacktest(opts: {
         if (hitSl) {
           t.status = "CLOSED";
           const isBe = t.isTp1Hit;
+          const weightedR = isBe ? 0 : -1 * t.weight;
           closedTrades.push({
             id: t.id,
             setupId: t.setupId,
@@ -123,6 +181,7 @@ export function runStrategyBacktest(opts: {
             grade: t.grade,
             direction: t.direction,
             ticketName: t.ticketName,
+            weight: t.weight,
             signalIdx: t.signalIdx,
             signalTime: t.signalTime,
             openTime: t.openTime,
@@ -133,15 +192,15 @@ export function runStrategyBacktest(opts: {
             tp2: t.tp2,
             closePrice: t.sl,
             closeReason: isBe ? "BE" : "SL",
-            pnlR: isBe ? 0 : -1,
+            pnlR: Number(weightedR.toFixed(2)),
             sessionLabel: t.sessionLabel,
             confluenceSource: t.confluenceSource,
           });
           continue;
         }
 
-        // Cek TP1 (T1 full close profit, T2 geser SL ke BE+)
-        if (!t.isTp1Hit) {
+        // Cek TP1 (T1 full close profit di Zone #1, T2 geser SL ke BE+)
+        if (!t.isTp1Hit || t.ticketName === "T1") {
           const hitTp1 =
             (t.direction === "BUY" && bar.high >= t.tp1) ||
             (t.direction === "SELL" && bar.low <= t.tp1);
@@ -149,7 +208,7 @@ export function runStrategyBacktest(opts: {
             t.isTp1Hit = true;
             if (t.ticketName === "T1") {
               t.status = "CLOSED";
-              const pnlR = Math.abs(t.tp1 - t.entryPrice) / R;
+              const pnlR = (Math.abs(t.tp1 - t.entryPrice) / R) * t.weight;
               closedTrades.push({
                 id: t.id,
                 setupId: t.setupId,
@@ -157,6 +216,7 @@ export function runStrategyBacktest(opts: {
                 grade: t.grade,
                 direction: t.direction,
                 ticketName: t.ticketName,
+                weight: t.weight,
                 signalIdx: t.signalIdx,
                 signalTime: t.signalTime,
                 openTime: t.openTime,
@@ -184,7 +244,7 @@ export function runStrategyBacktest(opts: {
           (t.direction === "SELL" && bar.low <= t.tp2);
         if (hitTp2) {
           t.status = "CLOSED";
-          const pnlR = Math.abs(t.tp2 - t.entryPrice) / R;
+          const pnlR = (Math.abs(t.tp2 - t.entryPrice) / R) * t.weight;
           closedTrades.push({
             id: t.id,
             setupId: t.setupId,
@@ -192,6 +252,7 @@ export function runStrategyBacktest(opts: {
             grade: t.grade,
             direction: t.direction,
             ticketName: t.ticketName,
+            weight: t.weight,
             signalIdx: t.signalIdx,
             signalTime: t.signalTime,
             openTime: t.openTime,
@@ -213,7 +274,8 @@ export function runStrategyBacktest(opts: {
         if (i - t.openBarIdx >= cfg.management.timeStopBars && !t.isTp1Hit) {
           t.status = "CLOSED";
           const rawR =
-            (t.direction === "BUY" ? bar.close - t.entryPrice : t.entryPrice - bar.close) / R;
+            ((t.direction === "BUY" ? bar.close - t.entryPrice : t.entryPrice - bar.close) / R) *
+            t.weight;
           closedTrades.push({
             id: t.id,
             setupId: t.setupId,
@@ -221,6 +283,7 @@ export function runStrategyBacktest(opts: {
             grade: t.grade,
             direction: t.direction,
             ticketName: t.ticketName,
+            weight: t.weight,
             signalIdx: t.signalIdx,
             signalTime: t.signalTime,
             openTime: t.openTime,
@@ -254,7 +317,8 @@ export function runStrategyBacktest(opts: {
 
     const h1End = upperBoundTime(h1All, bar.time);
     const m15End = upperBoundTime(m15All, bar.time);
-    const sliceH1 = h1All.slice(Math.max(0, h1End - 110), h1End);
+    // Ambil hingga 240 bar H1 (~60 bar H4) agar H4 External Narrative akurat
+    const sliceH1 = h1All.slice(Math.max(0, h1End - 240), h1End);
     const sliceM15 = m15All.slice(Math.max(0, m15End - 150), m15End);
 
     const res = evaluateFullSmc({
@@ -270,27 +334,35 @@ export function runStrategyBacktest(opts: {
 
     if (res.decision === "APPROVE" && res.activeSetup) {
       const setup = res.activeSetup;
+      if (i - lastSignalBar < 4) continue;
+      if (setup.zoneId && usedZoneIds.has(setup.zoneId)) continue;
       const fp = `${setup.model}_${setup.direction}_${setup.mssLevel.toFixed(1)}`;
       const lastFpBar = recentSetupFingerprints.get(fp);
       if (lastFpBar !== undefined && i - lastFpBar <= cfg.mss.freshBars + 2) {
         continue;
       }
       recentSetupFingerprints.set(fp, i);
+      if (setup.zoneId) usedZoneIds.add(setup.zoneId);
+      lastSignalBar = i;
 
-      // Sesuaikan signalIdx ke indeks global array `candles`
       const globalSetup: SetupPlan = { ...setup, signalIdx: i };
       approvedSetups.push(globalSetup);
       if (setup.model === "MODEL_A_REVERSAL") modelACount++;
-      else modelBCount++;
+      else if (setup.model === "MODEL_B_CONTINUATION") modelBCount++;
+      else modelCCount++;
 
+      // Normalisasi total bobot tiket aktif per setup agar total risiko 1 setup = 1.00R
+      const totalWeight = setup.tickets.reduce((s, x) => s + x.weight, 0) || 1;
       for (const tk of setup.tickets) {
         tickets.push({
           id: `${setup.id}_${tk.name}`,
           setupId: setup.id,
           model: setup.model,
+          executionMode: setup.executionMode,
           grade: setup.grade,
           direction: setup.direction,
           ticketName: tk.name,
+          weight: tk.weight / totalWeight,
           signalIdx: i,
           signalTime: bar.time,
           entryPrice: tk.price,
@@ -358,6 +430,7 @@ export function runStrategyBacktest(opts: {
     totalSetups: approvedSetups.length,
     modelACount,
     modelBCount,
+    modelCCount,
     filledTickets,
     wins,
     losses,

@@ -112,24 +112,47 @@ describe("Full Institutional SMC Engine", () => {
 
     // Verifikasi Strategy Tester berjalan cepat & konsisten secara matematis
     const bt = runStrategyBacktest({
-      candles: m5.slice(-900),
+      candles: m5.slice(-1500),
       timeframe: "M5",
       h1Candles: h1,
       m15Candles: m15,
       cfg: DEFAULT_SMC_CONFIG,
-      maxEvalBars: 700,
+      maxEvalBars: 1300,
     });
 
     expect(bt.barsEvaluated).toBeGreaterThan(0);
     for (const setup of bt.setups) {
+      const t1 = setup.tickets[0];
+      const slDist = Math.abs(t1.price - setup.sl);
+      const tp1Dist = Math.abs(setup.tp1 - t1.price);
+      expect(tp1Dist / slDist).toBeGreaterThanOrEqual(DEFAULT_SMC_CONFIG.tp.minRrTp1 - 0.05);
       if (setup.direction === "BUY") {
         expect(setup.tp1).toBeLessThan(setup.tp2);
-        expect(setup.sl).toBeLessThan(setup.tickets[0].price);
+        expect(setup.sl).toBeLessThan(t1.price);
       } else {
         expect(setup.tp1).toBeGreaterThan(setup.tp2);
-        expect(setup.sl).toBeGreaterThan(setup.tickets[0].price);
+        expect(setup.sl).toBeGreaterThan(t1.price);
       }
     }
+
+    // Verifikasi weighted risk accounting: 1 setup yang kena SL totalnya tidak pernah melebihi -1.00R
+    const lossBySetup = new Map<string, number>();
+    for (const tr of bt.trades) {
+      if (tr.closeReason === "SL") {
+        lossBySetup.set(tr.setupId, (lossBySetup.get(tr.setupId) ?? 0) + tr.pnlR);
+      }
+    }
+    for (const totalLoss of lossBySetup.values()) {
+      expect(totalLoss).toBeGreaterThanOrEqual(-1.02);
+    }
+
+    // Verifikasi Zone-to-Zone Model C & ekspektansi positif pada dataset historis bawaan M5
+    expect(bt.modelCCount).toBeGreaterThan(0);
+    expect(bt.totalR).toBeGreaterThan(0);
+
+    // Verifikasi Sunday Asia Open blackout detection (Minggu 19:00 NY = Senin 00:00 UTC di EST)
+    const sunOpen = Math.floor(Date.parse("2026-11-30T00:00:00Z") / 1000);
+    expect(getNyTimeInfo(sunOpen).isSundayOpen).toBe(true);
   });
 
   it("mendeteksi struktur OB & Breaker Block serta mem-parsing CSV MT5", () => {

@@ -73,11 +73,15 @@ export interface SmcConfig {
     bufferAtr: number;
   };
   models: {
+    modelCZoneReject: boolean;
     modelAReversal: boolean;
     modelBContinuation: boolean;
+    requireHtfAlignment: boolean;
     requireAmdMidnightFilter: boolean;
     requireIdmForModelB: boolean;
     killzoneOnly: boolean;
+    avoidSundayOpen: boolean;
+    minGrade: "A+" | "A" | "B";
   };
   management: {
     pendingExpiryBars: number;
@@ -129,28 +133,32 @@ export const DEFAULT_SMC_CONFIG: SmcConfig = {
     minAtr: 1.5,
   },
   sl: {
-    bufferAtr: 0.3,
+    bufferAtr: 0.25,
     minAtr: 0.5,
-    maxAtr: 3.2,
+    maxAtr: 3.0,
   },
   tp: {
-    minRrTp1: 1.2,
+    minRrTp1: 1.15,
     maxRrTp1: 2.0,
-    minRrTp2: 2.0,
-    fallbackRr: 2.5,
+    minRrTp2: 2.2,
+    fallbackRr: 2.6,
     bufferAtr: 0.05,
   },
   models: {
-    modelAReversal: true,
-    modelBContinuation: true,
+    modelCZoneReject: true,
+    modelAReversal: false,
+    modelBContinuation: false,
+    requireHtfAlignment: false,
     requireAmdMidnightFilter: false,
-    requireIdmForModelB: false,
-    killzoneOnly: false,
+    requireIdmForModelB: true,
+    killzoneOnly: true,
+    avoidSundayOpen: true,
+    minGrade: "B",
   },
   management: {
     pendingExpiryBars: 12,
-    timeStopBars: 18,
-    maxOpenSetups: 2,
+    timeStopBars: 24,
+    maxOpenSetups: 1,
     spreadPts: 0.15,
   },
 };
@@ -384,9 +392,16 @@ export interface SetupTicket {
   weight: number;
 }
 
+export type SetupModelType =
+  | "MODEL_C_ZONE_REJECT"
+  | "MODEL_A_REVERSAL"
+  | "MODEL_B_CONTINUATION";
+
 export interface SetupPlan {
   id: string;
-  model: "MODEL_A_REVERSAL" | "MODEL_B_CONTINUATION";
+  model: SetupModelType;
+  executionMode: "MARKET_NEXT_BAR" | "LIMIT_POI";
+  zoneId?: string;
   grade: "A+" | "A" | "B";
   direction: Direction;
   signalIdx: number;
@@ -430,7 +445,9 @@ export interface SmcAnalysisResult {
   lastTime: number;
   lastPrice: number;
   atr: number;
+  biasH4: -1 | 0 | 1;
   biasH1: -1 | 0 | 1;
+  htfAligned: boolean;
   biasChart: -1 | 0 | 1;
   sessionLabel: string;
   inKillzone: boolean;
@@ -458,10 +475,11 @@ export interface SmcAnalysisResult {
 export interface BacktestTrade {
   id: string;
   setupId: string;
-  model: "MODEL_A_REVERSAL" | "MODEL_B_CONTINUATION";
+  model: SetupModelType;
   grade: "A+" | "A" | "B";
   direction: Direction;
   ticketName: "T1" | "T2";
+  weight: number;
   signalIdx: number;
   signalTime: number;
   openTime: number;
@@ -482,6 +500,7 @@ export interface BacktestSummary {
   totalSetups: number;
   modelACount: number;
   modelBCount: number;
+  modelCCount: number;
   filledTickets: number;
   wins: number;
   losses: number;

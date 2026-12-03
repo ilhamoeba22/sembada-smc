@@ -171,16 +171,47 @@ export function RightInspectorPanel({
               </div>
             </div>
 
-            {/* MTF Bias & Power of 3 AMD */}
+            {/* Pure SMC HTF Order Flow (H4 + H1) & Power of 3 AMD */}
             <div className="rounded-lg border border-obsidian-700 bg-obsidian-850 p-2.5 space-y-2">
-              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                Konteks MTF & Power of 3 (AMD)
+              <div className="flex items-center justify-between">
+                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                  Pure SMC Order Flow & AMD
+                </span>
+                <span
+                  className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-bold ${
+                    analysis.htfAligned
+                      ? "bg-emerald-500/15 text-emerald-400"
+                      : cfg.models.requireHtfAlignment
+                        ? "bg-amber-500/15 text-amber-300"
+                        : "bg-sky-500/15 text-sky-300"
+                  }`}
+                >
+                  {analysis.htfAligned
+                    ? "H4+H1 ALIGNED"
+                    : cfg.models.requireHtfAlignment
+                      ? "HTF CONFLICT"
+                      : "SCALP FLOW"}
+                </span>
               </div>
-              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                <div className="rounded bg-obsidian-900 p-2">
-                  <div className="text-[9.5px] text-slate-500">H1 Structural Bias</div>
+              <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                <div className="rounded bg-obsidian-900 p-1.5">
+                  <div className="text-[9px] text-slate-500">H4 Narrative</div>
                   <div
-                    className={`mt-0.5 flex items-center gap-1 font-bold ${
+                    className={`mt-0.5 flex items-center gap-0.5 font-bold ${
+                      analysis.biasH4 > 0
+                        ? "text-emerald-400"
+                        : analysis.biasH4 < 0
+                          ? "text-rose-400"
+                          : "text-slate-400"
+                    }`}
+                  >
+                    {analysis.biasH4 > 0 ? "BULL ▲" : analysis.biasH4 < 0 ? "BEAR ▼" : "NEUT"}
+                  </div>
+                </div>
+                <div className="rounded bg-obsidian-900 p-1.5">
+                  <div className="text-[9px] text-slate-500">H1 Flow</div>
+                  <div
+                    className={`mt-0.5 flex items-center gap-0.5 font-bold ${
                       analysis.biasH1 > 0
                         ? "text-emerald-400"
                         : analysis.biasH1 < 0
@@ -189,22 +220,18 @@ export function RightInspectorPanel({
                     }`}
                   >
                     {analysis.biasH1 > 0 ? (
-                      <TrendingUp className="h-3.5 w-3.5" />
+                      <TrendingUp className="h-3 w-3" />
                     ) : analysis.biasH1 < 0 ? (
-                      <TrendingDown className="h-3.5 w-3.5" />
+                      <TrendingDown className="h-3 w-3" />
                     ) : null}
                     <span>
-                      {analysis.biasH1 > 0
-                        ? "BULLISH"
-                        : analysis.biasH1 < 0
-                          ? "BEARISH"
-                          : "NEUTRAL"}
+                      {analysis.biasH1 > 0 ? "BULL" : analysis.biasH1 < 0 ? "BEAR" : "NEUT"}
                     </span>
                   </div>
                 </div>
-                <div className="rounded bg-obsidian-900 p-2">
-                  <div className="text-[9.5px] text-slate-500">
-                    Struktur {analysis.timeframe}
+                <div className="rounded bg-obsidian-900 p-1.5">
+                  <div className="text-[9px] text-slate-500">
+                    {analysis.timeframe} Struct
                   </div>
                   <div
                     className={`mt-0.5 font-bold ${
@@ -215,11 +242,7 @@ export function RightInspectorPanel({
                           : "text-slate-400"
                     }`}
                   >
-                    {analysis.biasChart > 0
-                      ? "UPTREND"
-                      : analysis.biasChart < 0
-                        ? "DOWNTREND"
-                        : "RANGING"}
+                    {analysis.biasChart > 0 ? "UP" : analysis.biasChart < 0 ? "DOWN" : "RANGE"}
                   </div>
                 </div>
               </div>
@@ -348,15 +371,21 @@ export function RightInspectorPanel({
                         Grade {displayedSetup.grade}
                       </span>
                       <span className="rounded bg-obsidian-750 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
-                        {displayedSetup.model === "MODEL_A_REVERSAL" ? "Model A" : "Model B"}
+                        {displayedSetup.model === "MODEL_C_ZONE_REJECT"
+                          ? "Model C"
+                          : displayedSetup.model === "MODEL_A_REVERSAL"
+                            ? "Model A"
+                            : "Model B"}
                       </span>
                     </div>
                   </div>
 
                   <div className="mt-2 text-[11px] text-slate-400">
-                    {displayedSetup.model === "MODEL_A_REVERSAL"
-                      ? "Liquidity Sweep Reversal"
-                      : "BOS Trend Continuation"}{" "}
+                    {displayedSetup.model === "MODEL_C_ZONE_REJECT"
+                      ? "Zone-to-Zone Tap + Rejection"
+                      : displayedSetup.model === "MODEL_A_REVERSAL"
+                        ? "Liquidity Sweep Reversal"
+                        : "BOS Trend Continuation"}{" "}
                     · POI: <span className="text-sky-300 font-semibold">{displayedSetup.confluenceSource}</span>
                   </div>
 
@@ -368,7 +397,8 @@ export function RightInspectorPanel({
                         className="flex items-center justify-between rounded bg-gold-500/10 px-2.5 py-1.5 border border-gold-500/30"
                       >
                         <span className="text-gold-400 font-semibold">
-                          Limit {tk.name} ({Math.round(tk.weight * 100)}%)
+                          {displayedSetup.executionMode === "MARKET_NEXT_BAR" ? "Zone" : "Limit"}{" "}
+                          {tk.name} ({Math.round(tk.weight * 100)}%)
                         </span>
                         <span className="font-bold text-white">{tk.price.toFixed(2)}</span>
                       </div>
@@ -712,15 +742,18 @@ export function RightInspectorPanel({
             {/* Model & Filter Toggles */}
             <div className="rounded-lg border border-obsidian-700 bg-obsidian-850 p-2.5 space-y-1.5">
               <div className="text-[10px] font-bold uppercase tracking-wider text-gold-400">
-                Model Strategi & Filter
+                Model & Filter Pure SMC
               </div>
               {(
                 [
+                  ["modelCZoneReject", "Model C: Zone-to-Zone Tap + Rejection"],
                   ["modelAReversal", "Model A: Liquidity Sweep Reversal"],
-                  ["modelBContinuation", "Model B: BOS Trend Continuation"],
+                  ["modelBContinuation", "Model B: Protected Swing BOS Continuation"],
+                  ["requireHtfAlignment", "Wajib Selaras Order Flow H4 + H1"],
+                  ["killzoneOnly", "Hanya Killzone (LDN 02-05 & NY AM/SB 07-11)"],
+                  ["avoidSundayOpen", "Proteksi Sunday Asia Open"],
                   ["requireAmdMidnightFilter", "Wajib Selaras 00:00 NY Midnight Open"],
                   ["requireIdmForModelB", "Wajib Inducement (IDM) untuk Model B"],
-                  ["killzoneOnly", "Hanya Sesi Killzone (LDN / NY AM)"],
                 ] as const
               ).map(([k, lbl]) => (
                 <label key={k} className="flex cursor-pointer items-center justify-between py-0.5">
@@ -738,6 +771,42 @@ export function RightInspectorPanel({
                   />
                 </label>
               ))}
+
+              {/* Minimum Institutional Setup Grade */}
+              <div className="pt-1.5 border-t border-obsidian-700/70">
+                <div className="mb-1 flex items-center justify-between text-[11px]">
+                  <span className="text-slate-300">Minimum Grade Setup SMC</span>
+                  <span className="font-mono text-gold-400 font-bold">
+                    {cfg.models.minGrade === "B" ? "Semua (A+/A/B)" : `Min ${cfg.models.minGrade}`}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      { v: "A+", label: "A+ Saja" },
+                      { v: "A", label: "Min A (Rek)" },
+                      { v: "B", label: "Semua (B)" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.v}
+                      onClick={() =>
+                        onChangeCfg({
+                          ...cfg,
+                          models: { ...cfg.models, minGrade: opt.v },
+                        })
+                      }
+                      className={`rounded border py-1 text-[10.5px] font-semibold transition-colors ${
+                        cfg.models.minGrade === opt.v
+                          ? "border-gold-500 bg-gold-500/20 text-gold-400"
+                          : "border-obsidian-700 bg-obsidian-900 text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             {/* Zona OB & FVG */}

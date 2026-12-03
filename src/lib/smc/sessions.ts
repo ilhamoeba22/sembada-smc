@@ -27,6 +27,7 @@ export interface NyTimeInfo {
   killzoneName: "LONDON" | "NY_AM" | "NY_PM" | null;
   isRollover: boolean;
   isWeekend: boolean;
+  isSundayOpen: boolean;
   isBlackout: boolean;
 }
 
@@ -82,6 +83,9 @@ export function getNyTimeInfo(unixSec: number): NyTimeInfo {
     base.weekday === 5 ||
     (base.weekday === 6 && timeMin < 18 * 60);
 
+  // Sunday evening open (18:00-23:59 NY = pembukaan awal Asia Minggu malam yang rawan gap/spread)
+  const isSundayOpen = base.weekday === 6 && timeMin >= 18 * 60;
+
   const isRollover = timeMin >= 16 * 60 + 55 && timeMin < 18 * 60 + 5;
 
   let sessionLabel: NyTimeInfo["sessionLabel"] = "ROLLOVER";
@@ -100,7 +104,8 @@ export function getNyTimeInfo(unixSec: number): NyTimeInfo {
   if (timeMin >= 2 * 60 && timeMin < 5 * 60) {
     inKillzone = true;
     killzoneName = "LONDON";
-  } else if (timeMin >= 7 * 60 && timeMin < 10 * 60) {
+  } else if (timeMin >= 7 * 60 && timeMin < 11 * 60) {
+    // NY AM Open (07:00-10:00 NY) + ICT Silver Bullet (10:00-11:00 NY)
     inKillzone = true;
     killzoneName = "NY_AM";
   } else if (timeMin >= 13 * 60 + 30 && timeMin < 16 * 60) {
@@ -122,6 +127,7 @@ export function getNyTimeInfo(unixSec: number): NyTimeInfo {
     killzoneName,
     isRollover,
     isWeekend,
+    isSundayOpen,
     isBlackout: isRollover || isWeekend,
   };
 }
@@ -196,7 +202,7 @@ export function extractSessionsAndMidnightOpens(candles: Candle[]): {
       kzName = "ASIA"; // 20:00 - 23:59 NY (masuk tradingDateKey esoknya)
     } else if (ny.timeMin >= 2 * 60 && ny.timeMin < 5 * 60) {
       kzName = "LONDON";
-    } else if (ny.timeMin >= 7 * 60 && ny.timeMin < 10 * 60) {
+    } else if (ny.timeMin >= 7 * 60 && ny.timeMin < 11 * 60) {
       kzName = "NY_AM";
     } else if (ny.timeMin >= 13 * 60 + 30 && ny.timeMin < 16 * 60) {
       kzName = "NY_PM";

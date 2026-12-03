@@ -844,14 +844,17 @@ const POOL_PRIORITY: Record<LiquidityPool["type"], number> = {
 };
 
 /**
- * Bangun seluruh Liquidity Pools (PWH/PWL, PDH/PDL, Today Asia/London per tanggal NY, EQH/EQL, BSL/SSL)
- * dan lacak status ACTIVE / SWEPT (wick grab + close kembali) / BROKEN (body break) secara kausal.
+ * Bangun seluruh Institutional Liquidity Pools (PWH/PWL, PDH/PDL, Today Asia/London per tanggal NY,
+ * EQH/EQL, M15 External Swings, serta External BSL/SSL) dan lacak status ACTIVE / SWEPT / BROKEN secara kausal.
+ * Catatan Pure SMC: Internal micro-swing (n=2) dipisahkan khusus untuk MSS & Inducement (IDM),
+ * bukan untuk memicu reversal sweep utama agar tidak terjebak menjadi likuiditas (inducement).
  */
 export function buildLiquidityPools(
   candles: Candle[],
   swings: SwingPoint[],
   atrArr: number[],
-  cfg: SmcConfig
+  cfg: SmcConfig,
+  m15Candles?: Candle[]
 ): LiquidityPool[] {
   const n = candles.length;
   if (n < 10) return [];
@@ -920,11 +923,10 @@ export function buildLiquidityPools(
     });
   }
 
-  // 3. Asia & London High/Low (tegas dikelompokkan per tradingDateKey — ambil 2 hari terakhir agar presisi)
+  // 3. Asia & London High/Low (tegas dikelompokkan per tradingDateKey)
   const recentDates = new Set(dayEntries.slice(-2).map((d) => d[0]));
   for (const kz of killzones) {
     if (!recentDates.has(kz.dateKey)) continue;
-    // Hanya aktif jika sesi sudah selesai (waktu terakhir melewati endTime killzone)
     if (kz.name === "ASIA") {
       const finished = kz.dateKey !== lastNy.tradingDateKey || lastNy.timeMin < 20 * 60;
       if (!finished) continue;
@@ -978,10 +980,14 @@ export function buildLiquidityPools(
     }
   }
 
-  // 4. EQH & EQL dari swing (multi-touch tolerance eqToleranceAtr * ATR)
+  // 4. EQH & EQL dari swing (diurutkan kronologis berdasarkan idx agar external swings tidak terpotong!)
   const tol = cfg.liquidity.eqToleranceAtr * lastAtr;
-  const recentHighs = swings.filter((s) => s.type === "high" && s.idx >= Math.max(0, n - 180));
-  const recentLows = swings.filter((s) => s.type === "low" && s.idx >= Math.max(0, n - 180));
+  const recentHighs = swings
+    .filter((s) => s.type === "high" && s.idx >= Math.max(0, n - 180))
+    .sort((a, b) => a.idx - b.idx);
+  const recentLows = swings
+    .filter((s) => s.type === "low" && s.idx >= Math.max(0, n - 180))
+    .sort((a, b) => a.idx - b.idx);
 
   const eqHighUsed = new Set<number>();
   for (let i = 0; i < recentHighs.length; i++) {
@@ -996,7 +1002,7 @@ export function buildLiquidityPools(
           type: "EQH",
           side: "BSL",
           level: Math.max(recentHighs[i].price, recentHighs[j].price),
-          startTime: recentHighs[i].time,
+          startTime: recentHighs[j].time,
           endTime: null,
           status: "ACTIVE",
           priority: POOL_PRIORITY.EQH,
@@ -1020,7 +1026,7 @@ export function buildLiquidityPools(
           type: "EQL",
           side: "SSL",
           level: Math.min(recentLows[i].price, recentLows[j].price),
-          startTime: recentLows[i].time,
+          startTime: recentLows[j].time,
           endTime: null,
           status: "ACTIVE",
           priority: POOL_PRIORITY.EQL,
@@ -1031,35 +1037,103 @@ export function buildLiquidityPools(
     }
   }
 
-  // 5. External & recent Internal BSL/SSL swings
-  for (const s of recentHighs.slice(-14)) {
+  // 5. External & recent Internal BSL/SSL swings (urut kronologis — External prioritas 5, Internal prioritas 6)
+  const extHighs = recentHighs.filter((s) => s.tier === "external");
+  const extLows = recentLows.filter((s) => s.tier === "external");
+  const intHighs = recentHighs.filter((s) => s.tier === "internal" && s.idx >= Math.max(0, n - 70));
+  const intLows = recentLows.filter((s) => s.tier === "internal" && s.idx >= Math.max(0, n - 70));
+
+  for (const s of extHighs.slice(-10)) {
     if (eqHighUsed.has(s.idx)) continue;
     pools.push({
-      id: `BSL_${s.tier}_${s.time}`,
+      id: `BSL_ext_${s.time}`,
       type: "BSL",
       side: "BSL",
       level: s.price,
       startTime: s.time,
       endTime: null,
       status: "ACTIVE",
-      priority: s.tier === "external" ? 5 : 6,
-      label: s.tier === "external" ? "BSL (Ext)" : "BSL",
+      priority: 5,
+      label: "BSL (Ext)",
     });
   }
 
-  for (const s of recentLows.slice(-14)) {
+  for (const s of extLows.slice(-10)) {
     if (eqLowUsed.has(s.idx)) continue;
     pools.push({
-      id: `SSL_${s.tier}_${s.time}`,
+      id: `SSL_ext_${s.time}`,
       type: "SSL",
       side: "SSL",
       level: s.price,
       startTime: s.time,
       endTime: null,
       status: "ACTIVE",
-      priority: s.tier === "external" ? 5 : 6,
-      label: s.tier === "external" ? "SSL (Ext)" : "SSL",
+      priority: 5,
+      label: "SSL (Ext)",
     });
+  }
+
+  for (const s of intHighs.slice(-10)) {
+    if (eqHighUsed.has(s.idx)) continue;
+    pools.push({
+      id: `BSL_int_${s.time}`,
+      type: "BSL",
+      side: "BSL",
+      level: s.price,
+      startTime: s.time,
+      endTime: null,
+      status: "ACTIVE",
+      priority: 6,
+      label: "BSL (Int)",
+    });
+  }
+
+  for (const s of intLows.slice(-10)) {
+    if (eqLowUsed.has(s.idx)) continue;
+    pools.push({
+      id: `SSL_int_${s.time}`,
+      type: "SSL",
+      side: "SSL",
+      level: s.price,
+      startTime: s.time,
+      endTime: null,
+      status: "ACTIVE",
+      priority: 6,
+      label: "SSL (Int)",
+    });
+  }
+
+  // 5b. M15 External Liquidity Pools (EXT_HIGH_M15 / EXT_LOW_M15) bila tersedia saat viewing M1/M5
+  if (m15Candles && m15Candles.length >= 20 && m15Candles !== candles) {
+    const sw15 = detectSwings(m15Candles, cfg.swings.externalN, "external");
+    const m15H = sw15.filter((s) => s.type === "high").slice(-8);
+    const m15L = sw15.filter((s) => s.type === "low").slice(-8);
+    for (const s of m15H) {
+      pools.push({
+        id: `BSL_M15_${s.time}`,
+        type: "BSL",
+        side: "BSL",
+        level: s.price,
+        startTime: s.time,
+        endTime: null,
+        status: "ACTIVE",
+        priority: 4,
+        label: "M15 BSL",
+      });
+    }
+    for (const s of m15L) {
+      pools.push({
+        id: `SSL_M15_${s.time}`,
+        type: "SSL",
+        side: "SSL",
+        level: s.price,
+        startTime: s.time,
+        endTime: null,
+        status: "ACTIVE",
+        priority: 4,
+        label: "M15 SSL",
+      });
+    }
   }
 
   // 6. Evaluasi status sweep / break secara kausal untuk setiap pool
@@ -1069,7 +1143,6 @@ export function buildLiquidityPools(
   for (const pool of pools) {
     let startIdx = timeToIdx.get(pool.startTime);
     if (startIdx === undefined) {
-      // Binary search candle pertama >= startTime
       startIdx = candles.findIndex((c) => c.time >= pool.startTime);
       if (startIdx < 0) continue;
     }
@@ -1159,33 +1232,190 @@ export function buildLiquidityPools(
 }
 
 /**
- * Bias Tren H1 (dari arah External Break terbaru pada H1).
+ * Deteksi ICT Sweep-Origin Order Block tepat pada candle ekstrem sapuan likuiditas (`eIdx`).
+ * Untuk BUY: rangkaian candle bearish terakhir tepat di sekitar eIdx sebelum displacement naik.
+ * Untuk SELL: rangkaian candle bullish terakhir tepat di sekitar eIdx sebelum displacement turun.
  */
-export function computeH1Bias(h1Candles: Candle[], cfg: SmcConfig): -1 | 0 | 1 {
-  const n = h1Candles.length;
-  const nb = cfg.swings.biasN;
-  if (n < 2 * nb + 1) return 0;
+export function findSweepOriginOb(
+  candles: Candle[],
+  eIdx: number,
+  mssIdx: number,
+  direction: Direction,
+  timeframe: Timeframe,
+  cfg: SmcConfig
+): OrderBlockZone | null {
+  const n = candles.length;
+  if (eIdx < 0 || eIdx >= n) return null;
 
-  const sw = detectSwings(h1Candles, nb, "external");
-  const startIdx = Math.max(0, n - 100);
+  const limitBack = Math.max(0, eIdx - 2);
+  const limitFwd = Math.min(mssIdx, eIdx + 2);
+  let obIdx = -1;
+
+  for (let j = limitFwd; j >= limitBack; j--) {
+    const isOpp =
+      direction === "BUY"
+        ? candles[j].close < candles[j].open
+        : candles[j].close > candles[j].open;
+    if (isOpp) {
+      obIdx = j;
+      break;
+    }
+  }
+  if (obIdx === -1) obIdx = eIdx;
+
+  let startIdx = obIdx;
+  if (cfg.ob.mergeConsecutive) {
+    let merged = 1;
+    while (startIdx > 0 && merged < 3) {
+      const prev = candles[startIdx - 1];
+      const isOpp = direction === "BUY" ? prev.close < prev.open : prev.close > prev.open;
+      if (!isOpp) break;
+      startIdx--;
+      merged++;
+    }
+  }
+
+  let fullHigh = -Infinity;
+  let fullLow = Infinity;
+  let bodyHigh = -Infinity;
+  let bodyLow = Infinity;
+  for (let k = startIdx; k <= obIdx; k++) {
+    const ck = candles[k];
+    if (ck.high > fullHigh) fullHigh = ck.high;
+    if (ck.low < fullLow) fullLow = ck.low;
+    const bHi = Math.max(ck.open, ck.close);
+    const bLo = Math.min(ck.open, ck.close);
+    if (bHi > bodyHigh) bodyHigh = bHi;
+    if (bLo < bodyLow) bodyLow = bLo;
+  }
+
+  const upper = cfg.ob.refinedBodyMode && direction === "BUY" ? bodyHigh : fullHigh;
+  const lower = cfg.ob.refinedBodyMode && direction === "SELL" ? bodyLow : fullLow;
+
+  return {
+    id: `OB_SWEEP_${timeframe}_${direction}_${candles[startIdx].time}`,
+    direction,
+    timeframe,
+    startIdx,
+    startTime: candles[startIdx].time,
+    endIdx: null,
+    endTime: null,
+    upper,
+    lower,
+    bodyUpper: bodyHigh,
+    bodyLower: bodyLow,
+    meanThreshold: (bodyHigh + bodyLow) / 2,
+    candleCount: obIdx - startIdx + 1,
+    status: "UNMITIGATED",
+    isAfterIdm: false,
+    source: "SWEEP",
+  };
+}
+
+/**
+ * Deteksi arah External Structure Break (Pure SMC Body Close BOS/CHoCH — tanpa indikator retail).
+ */
+function computeExternalStructureBias(candles: Candle[], swingN: number, lookbackBars = 120): -1 | 0 | 1 {
+  const n = candles.length;
+  if (n < 2 * swingN + 1) return 0;
+
+  const sw = detectSwings(candles, swingN, "external");
+  const startIdx = Math.max(0, n - lookbackBars);
   const highs = sw.filter((s) => s.type === "high");
   const lows = sw.filter((s) => s.type === "low");
 
   let lastBias: -1 | 0 | 1 = 0;
+  let protectedLow = -Infinity;
+  let protectedHigh = Infinity;
+
   for (let i = startIdx; i < n; i++) {
-    const c = h1Candles[i].close;
-    const prevHighs = highs.filter((s) => s.confirmedAt <= i);
-    const prevLows = lows.filter((s) => s.confirmedAt <= i);
-    const lastH = prevHighs.length > 0 ? prevHighs[prevHighs.length - 1] : null;
-    const lastL = prevLows.length > 0 ? prevLows[prevLows.length - 1] : null;
+    const c = candles[i].close;
+    // Ambil swing terakhir terkonfirmasi pada bar i
+    let lastH: SwingPoint | null = null;
+    for (let k = highs.length - 1; k >= 0; k--) {
+      if (highs[k].confirmedAt <= i) {
+        lastH = highs[k];
+        break;
+      }
+    }
+    let lastL: SwingPoint | null = null;
+    for (let k = lows.length - 1; k >= 0; k--) {
+      if (lows[k].confirmedAt <= i) {
+        lastL = lows[k];
+        break;
+      }
+    }
 
     if (lastH && c > lastH.price) {
       lastBias = 1;
+      if (lastL) protectedLow = lastL.price;
     } else if (lastL && c < lastL.price) {
       lastBias = -1;
+      if (lastH) protectedHigh = lastH.price;
+    } else if (lastBias === 1 && c < protectedLow) {
+      lastBias = -1;
+    } else if (lastBias === -1 && c > protectedHigh) {
+      lastBias = 1;
     }
   }
+
   return lastBias;
+}
+
+/**
+ * Bias Tren H1 murni SMC (compat helper).
+ */
+export function computeH1Bias(h1Candles: Candle[], cfg: SmcConfig): -1 | 0 | 1 {
+  return computeExternalStructureBias(h1Candles, cfg.swings.biasN, 120);
+}
+
+/**
+ * Pure SMC Multi-Timeframe Institutional Order Flow (H4 External Narrative + H1 Structure).
+ * Tanpa EMA / tanpa indikator retail:
+ * - H4 External Structure (n=3 pada H4, atau fallback H1 major swing n=6 jika H4 pendek) menentukan
+ *   arah Order Flow makro (Strong Low / Strong High).
+ * - H1 Structure (n=biasN, default 4) menentukan Order Flow intraday.
+ * - Jika H1 berlawanan arah dengan H4 (misal H1 koreksi turun sementara H4 Bullish kuat),
+ *   status `aligned = false` -> mencegah counter-trend short saat emas sedang rally besar!
+ */
+export function computeHtfStructuralBias(
+  h1Candles: Candle[],
+  cfg: SmcConfig
+): {
+  biasH4: -1 | 0 | 1;
+  biasH1: -1 | 0 | 1;
+  aligned: boolean;
+  effectiveBias: -1 | 0 | 1;
+} {
+  const biasH1 = computeExternalStructureBias(h1Candles, cfg.swings.biasN, 120);
+
+  // Bangun H4 dari H1 secara deterministik (Pure OHLC)
+  const h4Candles = resampleCandles(h1Candles, "H4");
+  let biasH4: -1 | 0 | 1 = 0;
+  if (h4Candles.length >= 15) {
+    biasH4 = computeExternalStructureBias(h4Candles, 3, 60);
+  }
+  // Fallback pure SMC: jika candle H4 belum cukup untuk swing n=3, gunakan H1 major external swing (n=6)
+  if (biasH4 === 0 && h1Candles.length >= 25) {
+    biasH4 = computeExternalStructureBias(h1Candles, 6, 140);
+  }
+
+  // Cek keselarasan Order Flow HTF
+  const hasConflict = biasH4 !== 0 && biasH1 !== 0 && biasH4 !== biasH1;
+  const aligned = !hasConflict && (biasH1 !== 0 || biasH4 !== 0);
+
+  let effectiveBias: -1 | 0 | 1 = 0;
+  if (cfg.models.requireHtfAlignment) {
+    if (hasConflict) {
+      effectiveBias = 0; // Konflik H4 vs H1 -> internal pullback, jangan lawan tren HTF!
+    } else {
+      effectiveBias = biasH1 !== 0 ? biasH1 : biasH4;
+    }
+  } else {
+    effectiveBias = biasH1 !== 0 ? biasH1 : biasH4;
+  }
+
+  return { biasH4, biasH1, aligned, effectiveBias };
 }
 
 /**

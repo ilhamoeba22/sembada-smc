@@ -383,7 +383,11 @@ export const SmcChart = React.forwardRef<SmcChartHandle, SmcChartProps>(
                       : "bg-slate-700/60 text-slate-300"
                 }`}
               >
-                {analysis.biasH1 > 0 ? "BULLISH ▲" : analysis.biasH1 < 0 ? "BEARISH ▼" : "NEUTRAL"}
+                {analysis.biasH1 > 0
+                  ? "BULLISH ▲"
+                  : analysis.biasH1 < 0
+                    ? "BEARISH ▼"
+                    : "NEUTRAL"}
               </span>
               <span className="text-slate-500">ATR {analysis.atr.toFixed(2)}</span>
             </div>

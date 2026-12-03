@@ -310,9 +310,9 @@ export function BottomDrawer({
                     </div>
                   </div>
                   <div className="rounded bg-obsidian-900 px-2 py-1">
-                    <div className="text-[9.5px] text-slate-500">Setup (A/B)</div>
+                    <div className="text-[9.5px] text-slate-500">Setup (C/A/B)</div>
                     <div className="font-semibold text-sky-300">
-                      {backtest.totalSetups} ({backtest.modelACount}/{backtest.modelBCount})
+                      {backtest.totalSetups} ({backtest.modelCCount}/{backtest.modelACount}/{backtest.modelBCount})
                     </div>
                   </div>
                 </div>
@@ -373,7 +373,11 @@ export function BottomDrawer({
                                 {formatUtcShort(tr.signalTime)}
                               </td>
                               <td className="px-2 py-1 text-slate-400">
-                                {tr.model === "MODEL_A_REVERSAL" ? "Mod-A" : "Mod-B"}
+                                {tr.model === "MODEL_C_ZONE_REJECT"
+                                  ? "Mod-C"
+                                  : tr.model === "MODEL_A_REVERSAL"
+                                    ? "Mod-A"
+                                    : "Mod-B"}
                               </td>
                               <td className="px-2 py-1 text-gold-400 font-bold">{tr.grade}</td>
                               <td

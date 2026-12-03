@@ -510,7 +510,7 @@ export function SmcWorkspace() {
     return evaluateFullSmc({
       candles: evalSlice,
       timeframe,
-      h1Candles: h1Slice ? h1Slice.slice(-160) : undefined,
+      h1Candles: h1Slice ? h1Slice.slice(-240) : undefined,
       m15Candles: m15Slice ? m15Slice.slice(-220) : undefined,
       cfg,
       includeMtfZones: layers.mtfHtfZones,
@@ -736,7 +736,13 @@ export function SmcWorkspace() {
                 <>
                   <span>·</span>
                   <span className="text-gold-400 font-semibold">
-                    Inspecting {selectedSetup.direction} ({selectedSetup.model === "MODEL_A_REVERSAL" ? "Model A" : "Model B"})
+                    Inspecting {selectedSetup.direction} (
+                    {selectedSetup.model === "MODEL_C_ZONE_REJECT"
+                      ? "Model C"
+                      : selectedSetup.model === "MODEL_A_REVERSAL"
+                        ? "Model A"
+                        : "Model B"}
+                    )
                   </span>
                 </>
               )}
